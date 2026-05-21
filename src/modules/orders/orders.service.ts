@@ -47,7 +47,7 @@ export class OrdersService {
           createdById: userId,
           items: { create: itemsData },
         },
-        include: { items: true },
+        include: { items: { include: { product: true } } },
       });
     });
   }
@@ -76,8 +76,38 @@ export class OrdersService {
 
   async findBySession(sessionId: string, tenantId: string) {
     return this.prisma.order.findMany({
-      where: { tableSessionId: sessionId, tenantId },
+      where: { tableSessionId: sessionId, tenantId, status: { not: 'CANCELLED' } },
       include: { items: { include: { product: true } } },
+    });
+  }
+
+  async updateItemQuantity(itemId: string, quantity: number, tenantId: string) {
+    if (quantity <= 0) throw new BadRequestException('Quantidade deve ser maior que zero. Para remover, use a opção de cancelar o item.');
+
+    return this.prisma.$transaction(async (tx) => {
+      const orderItem = await tx.orderItem.findFirst({
+        where: { id: itemId, order: { tenantId, status: 'OPEN' } },
+        include: { order: true },
+      });
+      if (!orderItem) throw new BadRequestException('Item não encontrado ou pedido fechado');
+
+      // Atualiza a quantidade do item
+      await tx.orderItem.update({
+        where: { id: itemId },
+        data: { quantity },
+      });
+
+      // Recalcula o total do pedido
+      const allItems = await tx.orderItem.findMany({
+        where: { orderId: orderItem.orderId },
+      });
+      const newTotal = allItems.reduce((acc, item) => acc + (item.quantity * item.unitCents), 0);
+
+      return tx.order.update({
+        where: { id: orderItem.orderId },
+        data: { totalCents: newTotal },
+        include: { items: { include: { product: true } } },
+      });
     });
   }
 }

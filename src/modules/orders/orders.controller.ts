@@ -37,4 +37,14 @@ export class OrdersController {
   ) {
     return this.ordersService.cancel(id, user.id, user.tenantId);
   }
+
+  @Patch('item/:itemId')
+  @Roles('ADMIN', 'MANAGER', 'WAITER')
+  updateItemQuantity(
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+    @Body('quantity') quantity: number,
+    @CurrentUser() user: any,
+  ) {
+    return this.ordersService.updateItemQuantity(itemId, quantity, user.tenantId);
+  }
 }

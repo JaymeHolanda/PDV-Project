@@ -153,16 +153,19 @@ export class TablesService {
 
   /**
    * Solicita conferência — garçom pede a conta.
+   * Modificado para funcionar como toggle: se já pediu a conta, desmarca.
    */
   async requestCheckout(sessionId: string, tenantId: string) {
     const session = await this.prisma.tableSession.findFirst({
-      where: { id: sessionId, tenantId, status: 'OPEN' },
+      where: { id: sessionId, tenantId, status: { in: ['OPEN', 'CHECKOUT_REQUESTED'] } },
     });
     if (!session) throw new BadRequestException();
 
+    const newStatus = session.status === 'OPEN' ? 'CHECKOUT_REQUESTED' : 'OPEN';
+
     return this.prisma.tableSession.update({
       where: { id: sessionId },
-      data: { status: 'CHECKOUT_REQUESTED' },
+      data: { status: newStatus },
     });
   }
 
@@ -182,6 +185,52 @@ export class TablesService {
         where: { id: tableId },
         data: { status: 'FREE' },
       });
+    });
+  }
+
+  /**
+   * Junta duas mesas: move todos os pedidos da sessão origem
+   * para a sessão destino, fecha a origem e libera a mesa.
+   */
+  async mergeSessions(targetSessionId: string, sourceSessionId: string, tenantId: string) {
+    if (targetSessionId === sourceSessionId) {
+      throw new BadRequestException('Não é possível juntar uma mesa com ela mesma');
+    }
+
+    const [target, source] = await Promise.all([
+      this.prisma.tableSession.findFirst({
+        where: { id: targetSessionId, tenantId, status: 'OPEN' },
+        include: { table: true },
+      }),
+      this.prisma.tableSession.findFirst({
+        where: { id: sourceSessionId, tenantId, status: { in: ['OPEN', 'CHECKOUT_REQUESTED'] } },
+        include: { table: true },
+      }),
+    ]);
+
+    if (!target) throw new BadRequestException('Mesa destino não encontrada ou não está aberta');
+    if (!source) throw new BadRequestException('Mesa origem não encontrada ou não possui sessão ativa');
+
+    return this.prisma.$transaction(async (tx) => {
+      // Move todos os pedidos da origem para o destino
+      await tx.order.updateMany({
+        where: { tableSessionId: sourceSessionId, tenantId },
+        data: { tableSessionId: targetSessionId },
+      });
+
+      // Fecha a sessão origem
+      await tx.tableSession.update({
+        where: { id: sourceSessionId },
+        data: { status: 'CLOSED', closedAt: new Date() },
+      });
+
+      // Libera a mesa origem
+      await tx.table.update({
+        where: { id: (source as any).tableId },
+        data: { status: 'FREE' },
+      });
+
+      return { success: true, message: `Mesa ${(source as any).table.number} juntada à Mesa ${(target as any).table.number}` };
     });
   }
 }

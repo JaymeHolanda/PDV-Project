@@ -1,97 +1,231 @@
 /* ═══════════════════════════════════════════
-   data.js  –  Dados estáticos do sistema
-   Contém: array de mesas e catálogo de produtos
+   api.js  –  Camada de API com Graceful Degradation
    ═══════════════════════════════════════════ */
 
-/* ── MESAS ──────────────────────────────────
-   Cada objeto representa uma mesa com:
-     num       → número da mesa
-     status    → 'free' | 'busy' | 'partial'
-     attendant → atendente responsável
-     client    → nome do cliente (vazio se livre)
-     persons   → quantidade de pessoas
-     orders    → lista de pedidos [ {qty, name, price} ]
-─────────────────────────────────────────── */
-const tables = [
-  { num:1,  status:'free',    attendant:'Carlos M.', client:'',           persons:0, orders:[] },
-  { num:2,  status:'free',    attendant:'Carlos M.', client:'',           persons:0, orders:[] },
-  { num:3,  status:'free',    attendant:'Ana P.',    client:'',           persons:0, orders:[] },
-  {
-    num:4, status:'busy', attendant:'Ana P.', client:'João Silva', persons:3,
-    orders:[
-      { qty:1, name:'Espresso Duplo G',    price:12 },
-      { qty:2, name:'Pão de Queijo',       price:8  },
-      { qty:1, name:'Suco de Laranja',     price:9  },
-    ]
-  },
-  {
-    num:5, status:'busy', attendant:'Ana P.', client:'Maria Lopes', persons:4,
-    orders:[
-      { qty:2, name:'Cappuccino G',        price:14 },
-      { qty:3, name:'Croissant Presunto',  price:11 },
-    ]
-  },
-  { num:6,  status:'free',    attendant:'Carlos M.', client:'',           persons:0, orders:[] },
-  { num:7,  status:'free',    attendant:'Ana P.',    client:'',           persons:0, orders:[] },
-  {
-    num:8, status:'busy', attendant:'Ana P.', client:'Clara Reis', persons:2,
-    orders:[
-      { qty:1, name:'Latte Aveia G',       price:15 },
-      { qty:1, name:'Cappuccino G',        price:14 },
-      { qty:1, name:'Croissant Chocolate', price:11 },
-      { qty:2, name:'Muffins de Mirtilo',  price:9  },
-    ]
-  },
-  { num:9,  status:'free',    attendant:'Carlos M.', client:'',           persons:0, orders:[] },
-  {
-    num:10, status:'partial', attendant:'Carlos M.', client:'Pedro Boa', persons:2,
-    orders:[
-      { qty:1, name:'Café Preto',          price:7  },
-      { qty:1, name:'Torrada Amanteigada', price:6  },
-    ]
-  },
-  { num:11, status:'free',    attendant:'Ana P.',    client:'',           persons:0, orders:[] },
-  { num:12, status:'free',    attendant:'Carlos M.', client:'',           persons:0, orders:[] },
-  { num:13, status:'free',    attendant:'Ana P.',    client:'',           persons:0, orders:[] },
-  { num:14, status:'free',    attendant:'Carlos M.', client:'',           persons:0, orders:[] },
-  { num:15, status:'free',    attendant:'Ana P.',    client:'',           persons:0, orders:[] },
-  {
-    num:16, status:'busy', attendant:'Carlos M.', client:'Fernanda S.', persons:5,
-    orders:[
-      { qty:3, name:'Frappuccino Caramelo', price:16 },
-      { qty:5, name:'Brownie Avelã',        price:10 },
-      { qty:2, name:'Suco de Maçã',         price:8  },
-    ]
-  },
-  { num:17, status:'free',    attendant:'Ana P.',    client:'',           persons:0, orders:[] },
-  {
-    num:18, status:'partial', attendant:'Carlos M.', client:'Rafael M.', persons:1,
-    orders:[
-      { qty:1, name:'Mocha G',             price:14 },
-    ]
-  },
-  {
-    num:19, status:'busy', attendant:'Ana P.', client:'Lívia Costa', persons:3,
-    orders:[
-      { qty:3, name:'Latte G',             price:13 },
-      { qty:3, name:'Sanduíche Natural',   price:14 },
-    ]
-  },
-  { num:20, status:'free',    attendant:'Carlos M.', client:'',           persons:0, orders:[] },
+const BASE_URL = 'http://localhost:3000/api/v1';
+let token = null;
+let useMockData = false;
+
+/* ── MOCK DATA FALLBACK ── */
+let mockTables = Array.from({length: 20}, (_, i) => ({
+  id: `t${i+1}`, number: i+1, status: 'FREE',
+  sessions: []
+}));
+
+// Preencher algumas mesas para exemplo visual
+mockTables[3] = { ...mockTables[3], status: 'OCCUPIED', sessions: [{ id: 's4', status: 'OPEN' }] };
+mockTables[7] = { ...mockTables[7], status: 'OCCUPIED', sessions: [{ id: 's8', status: 'OPEN' }] };
+mockTables[9] = { ...mockTables[9], status: 'OCCUPIED', sessions: [{ id: 's10', status: 'CHECKOUT_REQUESTED' }] };
+
+const mockProducts = [
+  { id: 'p1', name: 'Espresso G', priceCents: 1000 },
+  { id: 'p2', name: 'Cappuccino G', priceCents: 1400 },
+  { id: 'p3', name: 'Latte Aveia G', priceCents: 1500 },
+  { id: 'p4', name: 'Croissant Chocolate', priceCents: 1100 },
+  { id: 'p5', name: 'Muffin Mirtilo', priceCents: 900 },
 ];
 
-/* ── CATÁLOGO DE PRODUTOS ────────────────────
-   Usado no modal "Adicionar Produto"
-─────────────────────────────────────────── */
-const catalog = [
-  { name:'Espresso G',           price:10 },
-  { name:'Cappuccino G',         price:14 },
-  { name:'Latte Aveia G',        price:15 },
-  { name:'Mocha G',              price:14 },
-  { name:'Frappuccino Caramelo', price:16 },
-  { name:'Croissant Chocolate',  price:11 },
-  { name:'Muffin Mirtilo',       price:9  },
-  { name:'Pão de Queijo (2un)',  price:8  },
-  { name:'Brownie Avelã',        price:10 },
-  { name:'Torrada Amanteigada',  price:6  },
-];
+// Mock orders usa a mesma estrutura da API real: order.items[].product
+let mockOrders = {
+  's8': [
+    {
+      id: 'o1', status: 'OPEN', totalCents: 2900,
+      items: [
+        { id: 'oi1', product: { name: 'Latte Aveia G' }, quantity: 1, unitCents: 1500 },
+        { id: 'oi2', product: { name: 'Cappuccino G' }, quantity: 1, unitCents: 1400 },
+      ]
+    },
+  ]
+};
+
+function authHeaders() {
+  return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+}
+
+async function apiLogin() {
+  try {
+    const res = await fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@cafearoma.com', password: 'admin123' }),
+    });
+    if (!res.ok) throw new Error('Falha no login');
+    const data = await res.json();
+    token = data.accessToken;
+    useMockData = false;
+  } catch (e) {
+    console.warn('Backend indisponível. Usando Mock Data.');
+    useMockData = true;
+  }
+}
+
+async function apiGetTables() {
+  if (useMockData) return [...mockTables];
+  const res = await fetch(`${BASE_URL}/tables`, { headers: authHeaders() });
+  if (!res.ok) throw new Error('Falha ao buscar mesas');
+  return res.json();
+}
+
+async function apiGetProducts() {
+  if (useMockData) return [...mockProducts];
+  const res = await fetch(`${BASE_URL}/products?available=true`, { headers: authHeaders() });
+  if (!res.ok) throw new Error('Falha ao buscar produtos');
+  return res.json();
+}
+
+async function apiGetOrders(sessionId) {
+  if (useMockData) return mockOrders[sessionId] || [];
+  const res = await fetch(`${BASE_URL}/orders/session/${sessionId}`, { headers: authHeaders() });
+  if (!res.ok) return [];
+  return res.json();
+}
+
+async function apiOpenSession(tableId) {
+  if (useMockData) {
+    const t = mockTables.find(t => t.id === tableId);
+    if (t) {
+      t.status = 'OCCUPIED';
+      const newSession = { id: 's_' + Date.now() };
+      t.sessions = [newSession];
+      return newSession;
+    }
+    throw new Error('Mesa não encontrada');
+  }
+  
+  const res = await fetch(`${BASE_URL}/tables/${tableId}/session`, {
+    method: 'POST',
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.message || 'Erro ao abrir mesa');
+  }
+  return res.json();
+}
+
+async function apiCreateOrder(tableSessionId, items) {
+  if (useMockData) {
+    if (!mockOrders[tableSessionId]) mockOrders[tableSessionId] = [];
+    const newOrder = {
+      id: 'o_' + Date.now(),
+      status: 'OPEN',
+      totalCents: 0,
+      items: items.map(i => {
+        const p = mockProducts.find(p => p.id === i.productId);
+        return { id: 'oi_' + Date.now(), product: p, quantity: i.quantity, unitCents: p.priceCents };
+      })
+    };
+    newOrder.totalCents = newOrder.items.reduce((s, i) => s + i.unitCents * i.quantity, 0);
+    mockOrders[tableSessionId].push(newOrder);
+    return newOrder;
+  }
+
+  const res = await fetch(`${BASE_URL}/orders`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ tableSessionId, items }),
+  });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.message || 'Erro ao criar pedido');
+  }
+  return res.json();
+}
+
+async function apiRequestCheckout(sessionId) {
+  if (useMockData) {
+    for (let t of mockTables) {
+      if (t.sessions && t.sessions[0] && t.sessions[0].id === sessionId) {
+        // CHECKOUT_REQUESTED é status da SESSÃO, não da mesa
+        t.sessions[0].status = 'CHECKOUT_REQUESTED';
+        return { success: true };
+      }
+    }
+    throw new Error('Sessão não encontrada');
+  }
+
+  const res = await fetch(`${BASE_URL}/tables/session/${sessionId}/checkout`, {
+    method: 'PATCH',
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.message || 'Erro ao solicitar conta');
+  }
+  return res.json();
+}
+
+async function apiCancelOrder(orderId) {
+  if (useMockData) {
+    for (const sId in mockOrders) {
+      mockOrders[sId] = mockOrders[sId].filter(o => o.id !== orderId);
+    }
+    return { success: true };
+  }
+
+  const res = await fetch(`${BASE_URL}/orders/${orderId}/cancel`, {
+    method: 'PATCH',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error('Erro ao cancelar');
+  return res.json();
+}
+
+async function apiMergeSessions(targetSessionId, sourceSessionId) {
+  if (useMockData) {
+    // Move os orders da mesa origem para a destino
+    const sourceOrders = mockOrders[sourceSessionId] || [];
+    if (!mockOrders[targetSessionId]) mockOrders[targetSessionId] = [];
+    mockOrders[targetSessionId].push(...sourceOrders);
+    delete mockOrders[sourceSessionId];
+
+    // Libera a mesa origem
+    for (let t of mockTables) {
+      if (t.sessions?.[0]?.id === sourceSessionId) {
+        t.status = 'FREE';
+        t.sessions = [];
+        return { success: true, message: `Mesa juntada com sucesso` };
+      }
+    }
+    throw new Error('Mesa origem não encontrada');
+  }
+
+  const res = await fetch(`${BASE_URL}/tables/session/${targetSessionId}/merge/${sourceSessionId}`, {
+    method: 'PATCH',
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.message || 'Erro ao juntar mesas');
+  }
+  return res.json();
+}
+
+async function apiUpdateItemQuantity(itemId, quantity) {
+  if (useMockData) {
+    for (const sId in mockOrders) {
+      for (const o of mockOrders[sId]) {
+        if (o.items) {
+          const item = o.items.find(i => i.id === itemId);
+          if (item) {
+            item.quantity = quantity;
+            return { success: true };
+          }
+        }
+      }
+    }
+    return { success: true };
+  }
+
+  const res = await fetch(`${BASE_URL}/orders/item/${itemId}`, {
+    method: 'PATCH',
+    headers: authHeaders(),
+    body: JSON.stringify({ quantity })
+  });
+  
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.message || 'Erro ao atualizar quantidade');
+  }
+  return res.json();
+}

@@ -72,4 +72,14 @@ export class TablesController {
   ) {
     return this.tablesService.requestCheckout(sessionId, user.tenantId);
   }
+
+  @Patch('session/:targetId/merge/:sourceId')
+  @Roles('ADMIN', 'MANAGER', 'WAITER')
+  mergeSessions(
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+    @Param('sourceId', ParseUUIDPipe) sourceId: string,
+    @CurrentUser() user: any,
+  ) {
+    return this.tablesService.mergeSessions(targetId, sourceId, user.tenantId);
+  }
 }
